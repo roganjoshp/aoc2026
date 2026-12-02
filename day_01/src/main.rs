@@ -43,7 +43,7 @@ fn load_data(path: &str) -> Result<Vec<i32>, DataError> {
         .collect()
 }
 
-fn get_most_frequent(data: &[i32], num_vals: usize) -> Vec<i32> {
+fn get_frequency_list(data: &[i32], num_vals: usize, reverse: bool) -> Vec<i32> {
     let counter = data
         .iter()
         .fold(HashMap::<i32, i32>::new(), |mut acc, &num| {
@@ -52,20 +52,24 @@ fn get_most_frequent(data: &[i32], num_vals: usize) -> Vec<i32> {
         });
     let mut counts = counter.into_iter().collect::<Vec<(i32, i32)>>();
 
-    counts.sort_unstable_by_key(|&(num, count)| (Reverse(count), num));
+    if reverse == true {
+        counts.sort_unstable_by_key(|&(num, count)| (Reverse(count), num));
+    } else {
+        counts.sort_unstable_by_key(|&(num, count)| (count, num));
+    }
     counts.truncate(num_vals);
     counts.iter().map(|(key, _)| *key).collect::<Vec<i32>>()
 }
 
-fn most_frequent_product(data: &[i32]) -> i64 {
+fn get_product(data: &[i32]) -> i64 {
     data.iter().map(|val| *val as i64).product()
 }
 
 fn main() {
     match load_data("data.txt") {
         Ok(data) => {
-            let most_freq = get_most_frequent(&data, 3);
-            dbg!(&most_frequent_product(&most_freq));
+            let most_freq = get_frequency_list(&data, 3, false);
+            dbg!(&get_product(&most_freq));
         }
         Err(e) => {
             eprintln!("error: {e}");
