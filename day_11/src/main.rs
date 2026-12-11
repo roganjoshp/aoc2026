@@ -40,6 +40,14 @@ enum Predicate {
     },
 }
 
+fn parse_to_int(row_num: usize, val: &str) -> Result<i64, DataError> {
+    Ok(val.parse::<i64>().map_err(|source| DataError::Parse {
+        row_num: row_num,
+        text: val.to_string(),
+        source,
+    })?)
+}
+
 impl Predicate {
     fn find_predicate(row_num: usize, calc: &[String]) -> Result<Predicate, DataError> {
         for chunk in calc.windows(3) {
@@ -47,19 +55,11 @@ impl Predicate {
                 "<" => {
                     let _left = match chunk[0].as_str() {
                         "acc" => None,
-                        _ => Some(chunk[0].parse::<i64>().map_err(|source| DataError::Parse {
-                            row_num: row_num,
-                            text: chunk[0].to_string(),
-                            source,
-                        })?),
+                        _ => Some(parse_to_int(row_num, &chunk[0])?),
                     };
                     let _right = match chunk[2].as_str() {
                         "acc" => None,
-                        _ => Some(chunk[0].parse::<i64>().map_err(|source| DataError::Parse {
-                            row_num: row_num,
-                            text: chunk[0].to_string(),
-                            source,
-                        })?),
+                        _ => Some(parse_to_int(row_num, &chunk[2])?),
                     };
                     return Ok(Predicate::LessThan {
                         left: _left,
@@ -69,19 +69,11 @@ impl Predicate {
                 "==" => {
                     let _left = match chunk[0].as_str() {
                         "acc" => None,
-                        _ => Some(chunk[0].parse::<i64>().map_err(|source| DataError::Parse {
-                            row_num: row_num,
-                            text: chunk[0].to_string(),
-                            source,
-                        })?),
+                        _ => Some(parse_to_int(row_num, &chunk[0])?),
                     };
                     let _right = match chunk[2].as_str() {
                         "acc" => None,
-                        _ => Some(chunk[0].parse::<i64>().map_err(|source| DataError::Parse {
-                            row_num: row_num,
-                            text: chunk[0].to_string(),
-                            source,
-                        })?),
+                        _ => Some(parse_to_int(row_num, &chunk[2])?),
                     };
                     return Ok(Predicate::EqualTo {
                         left: _left,
@@ -91,19 +83,11 @@ impl Predicate {
                 ">" => {
                     let _left = match chunk[0].as_str() {
                         "acc" => None,
-                        _ => Some(chunk[0].parse::<i64>().map_err(|source| DataError::Parse {
-                            row_num: row_num,
-                            text: chunk[0].to_string(),
-                            source,
-                        })?),
+                        _ => Some(parse_to_int(row_num, &chunk[0])?),
                     };
                     let _right = match chunk[2].as_str() {
                         "acc" => None,
-                        _ => Some(chunk[0].parse::<i64>().map_err(|source| DataError::Parse {
-                            row_num: row_num,
-                            text: chunk[0].to_string(),
-                            source,
-                        })?),
+                        _ => Some(parse_to_int(row_num, &chunk[2])?),
                     };
                     return Ok(Predicate::GreaterThan {
                         left: _left,
