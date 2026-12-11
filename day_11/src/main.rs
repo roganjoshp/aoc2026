@@ -25,6 +25,8 @@ enum DataError {
     UnknownOperator { row_num: usize, operator: String },
     #[error("Two unknowns on row: `{row_num}`")]
     TwoUnknowns { row_num: usize },
+    #[error("Error in calculation")]
+    CalculationError { row_num: usize },
 }
 
 fn parse_to_int(row_num: usize, val: &str) -> Result<i64, DataError> {
@@ -63,9 +65,9 @@ impl LeftRight {
 
 #[derive(Debug)]
 enum Predicate {
-    LessThan(LeftRight),
-    EqualTo(LeftRight),
-    GreaterThan(LeftRight),
+    LessThan { vals: LeftRight },
+    EqualTo { vals: LeftRight },
+    GreaterThan { vals: LeftRight },
 }
 
 impl Predicate {
@@ -74,15 +76,15 @@ impl Predicate {
             match chunk[1].as_str() {
                 "<" => {
                     let leftright = LeftRight::from_vals(row_num, &chunk[0], &chunk[2])?;
-                    return Ok(Predicate::LessThan(leftright));
+                    return Ok(Predicate::LessThan { vals: leftright });
                 }
                 "==" => {
                     let leftright = LeftRight::from_vals(row_num, &chunk[0], &chunk[2])?;
-                    return Ok(Predicate::EqualTo(leftright));
+                    return Ok(Predicate::EqualTo { vals: leftright });
                 }
                 ">" => {
                     let leftright = LeftRight::from_vals(row_num, &chunk[0], &chunk[2])?;
-                    return Ok(Predicate::GreaterThan(leftright));
+                    return Ok(Predicate::GreaterThan { vals: leftright });
                 }
                 _ => (),
             }
@@ -96,8 +98,8 @@ impl Predicate {
 
 #[derive(Debug)]
 enum Operation {
-    Add(LeftRight),
-    Subtract(LeftRight),
+    Add { vals: LeftRight },
+    Subtract { vals: LeftRight },
 }
 
 fn parse_operand(row_num: usize, text: &str) -> Result<Option<i64>, DataError> {
@@ -117,15 +119,19 @@ impl Operation {
     fn from_strings(row_num: usize, strings: &[String]) -> Result<Operation, DataError> {
         assert!(strings.len() == 3);
 
-        let left = parse_operand(row_num, &strings[0])?;
-        let right = parse_operand(row_num, &strings[2])?;
-        let leftright = LeftRight {
-            left: left,
-            right: right,
-        };
         let operation = match strings[1].as_str() {
-            "+" => Ok(Operation::Add(leftright)),
-            "-" => Ok(Operation::Subtract(leftright)),
+            "+" => Ok(Operation::Add {
+                vals: LeftRight {
+                    left: parse_operand(row_num, &strings[0])?,
+                    right: parse_operand(row_num, &strings[2])?,
+                },
+            }),
+            "-" => Ok(Operation::Subtract {
+                vals: LeftRight {
+                    left: parse_operand(row_num, &strings[0])?,
+                    right: parse_operand(row_num, &strings[2])?,
+                },
+            }),
             _ => {
                 return Err(DataError::UnknownOperator {
                     row_num: row_num,
@@ -155,8 +161,44 @@ impl Default for Calculation {
 }
 
 impl Calculation {
-    fn set_assignee(&mut self, val: i64) -> () {
-        self.assignee = Some(val);
+    fn passes_predicate(&self, start_val: i64) -> bool {
+        match &self.predicate {
+            Some(Predicate::GreaterThan { vals }) => {
+                let _left = vals.left.unwrap_or(start_val);
+                let _right = vals.right.unwrap_or(start_val);
+                return _left > _right;
+            }
+            Some(Predicate::EqualTo { vals }) => {
+                let _left = vals.left.unwrap_or(start_val);
+                let _right = vals.right.unwrap_or(start_val);
+                return _left == _right;
+            }
+            Some(Predicate::LessThan { vals }) => {
+                let _left = vals.left.unwrap_or(start_val);
+                let _right = vals.right.unwrap_or(start_val);
+                return _left < _right;
+            }
+            None => false,
+        }
+    }
+
+    fn run(&self, start_val: i64, row_num: usize) -> Result<i64, DataError> {
+        if !self.passes_predicate(start_val) {
+            return Ok(start_val);
+        }
+        match &self.operation {
+            Some(Operation::Add { vals }) => {
+                let _left = vals.left.unwrap_or(start_val);
+                let _right = vals.right.unwrap_or(start_val);
+                return Ok(_left + _right);
+            }
+            Some(Operation::Subtract { vals }) => {
+                let _left = vals.left.unwrap_or(start_val);
+                let _right = vals.right.unwrap_or(start_val);
+                return Ok(_left - _right);
+            }
+            None => Err(DataError::CalculationError { row_num }),
+        }
     }
 }
 
@@ -172,10 +214,7 @@ fn load_instructions(path: &str) -> Result<Vec<Vec<String>>, DataError> {
         .collect())
 }
 
-fn parse_calculations(
-    calcs: &[Vec<String>],
-    initial_val: i64,
-) -> Result<Vec<Calculation>, DataError> {
+fn parse_calculations(calcs: &[Vec<String>]) -> Result<Vec<Calculation>, DataError> {
     let mut all_calcs: Vec<Calculation> = Vec::new();
     for (i, calc) in calcs.iter().enumerate() {
         let mut calculation = Calculation::default();
@@ -188,10 +227,6 @@ fn parse_calculations(
                         row_num: i,
                         name: calc[j - 1].to_string(),
                     });
-                } else {
-                    if i == 0 {
-                        calculation.set_assignee(initial_val);
-                    }
                 }
                 assignee_found = true;
             } else if assignee_found && txt != "=" && !calc_found {
@@ -207,9 +242,18 @@ fn parse_calculations(
     Ok(all_calcs)
 }
 
+fn run_calcs(start_val: i64, calcs: &[&Calculation]) -> Result<i64, DataError> {
+    let mut running_val = start_val;
+    for (i, calc) in &calcs.into_iter() {
+        running_val = calc.run(start_val, i)?;
+    }
+    return Ok(running_val);
+}
+
 fn main() {
     let data = load_instructions("test.txt").unwrap();
     dbg!(&data);
-    let calcs = parse_calculations(&data, 2026).unwrap();
+    let calcs = parse_calculations(&data).unwrap();
     dbg!(&calcs);
+    run_calcs(2026, &calcs);
 }
