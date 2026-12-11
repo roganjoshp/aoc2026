@@ -66,7 +66,6 @@ impl LeftRight {
 #[derive(Debug)]
 enum Predicate {
     LessThan { vals: LeftRight },
-    EqualTo { vals: LeftRight },
     GreaterThan { vals: LeftRight },
 }
 
@@ -77,10 +76,6 @@ impl Predicate {
                 "<" => {
                     let leftright = LeftRight::from_vals(row_num, &chunk[0], &chunk[2])?;
                     return Ok(Predicate::LessThan { vals: leftright });
-                }
-                "==" => {
-                    let leftright = LeftRight::from_vals(row_num, &chunk[0], &chunk[2])?;
-                    return Ok(Predicate::EqualTo { vals: leftright });
                 }
                 ">" => {
                     let leftright = LeftRight::from_vals(row_num, &chunk[0], &chunk[2])?;
@@ -145,7 +140,6 @@ impl Operation {
 
 #[derive(Debug)]
 struct Calculation {
-    assignee: Option<i64>,
     operation: Option<Operation>,
     predicate: Option<Predicate>,
 }
@@ -153,7 +147,6 @@ struct Calculation {
 impl Default for Calculation {
     fn default() -> Self {
         Calculation {
-            assignee: None,
             operation: None,
             predicate: None,
         }
@@ -168,17 +161,12 @@ impl Calculation {
                 let _right = vals.right.unwrap_or(start_val);
                 return _left > _right;
             }
-            Some(Predicate::EqualTo { vals }) => {
-                let _left = vals.left.unwrap_or(start_val);
-                let _right = vals.right.unwrap_or(start_val);
-                return _left == _right;
-            }
             Some(Predicate::LessThan { vals }) => {
                 let _left = vals.left.unwrap_or(start_val);
                 let _right = vals.right.unwrap_or(start_val);
                 return _left < _right;
             }
-            None => false,
+            None => true,
         }
     }
 
@@ -242,18 +230,19 @@ fn parse_calculations(calcs: &[Vec<String>]) -> Result<Vec<Calculation>, DataErr
     Ok(all_calcs)
 }
 
-fn run_calcs(start_val: i64, calcs: &[&Calculation]) -> Result<i64, DataError> {
+fn run_calcs(start_val: i64, calcs: Vec<Calculation>) -> Result<i64, DataError> {
     let mut running_val = start_val;
-    for (i, calc) in &calcs.into_iter() {
-        running_val = calc.run(start_val, i)?;
+    for (i, calc) in calcs.iter().enumerate() {
+        running_val = calc.run(running_val, i)?;
     }
     return Ok(running_val);
 }
 
 fn main() {
-    let data = load_instructions("test.txt").unwrap();
-    dbg!(&data);
+    let data = load_instructions("data.txt").unwrap();
+    // dbg!(&data);
     let calcs = parse_calculations(&data).unwrap();
-    dbg!(&calcs);
-    run_calcs(2026, &calcs);
+    // dbg!(&calcs);
+    let result = run_calcs(2026, calcs);
+    dbg!(result);
 }
