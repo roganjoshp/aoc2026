@@ -1,3 +1,4 @@
+use std::collections::btree_map::Range;
 use std::io;
 use std::num::ParseIntError;
 use thiserror::Error;
@@ -37,7 +38,7 @@ fn parse_to_int(row_num: usize, val: &str) -> Result<i64, DataError> {
     })?)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 struct LeftRight {
     left: Option<i64>,
     right: Option<i64>,
@@ -63,7 +64,7 @@ impl LeftRight {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 enum Predicate {
     LessThan { vals: LeftRight },
     GreaterThan { vals: LeftRight },
@@ -91,7 +92,7 @@ impl Predicate {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 enum Operation {
     Add { vals: LeftRight },
     Subtract { vals: LeftRight },
@@ -138,10 +139,11 @@ impl Operation {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 struct Calculation {
     operation: Option<Operation>,
     predicate: Option<Predicate>,
+    predicate_passed: bool,
 }
 
 impl Default for Calculation {
@@ -149,41 +151,40 @@ impl Default for Calculation {
         Calculation {
             operation: None,
             predicate: None,
+            predicate_passed: false,
         }
     }
 }
 
 impl Calculation {
-    fn passes_predicate(&self, start_val: i64) -> bool {
+    fn passes_predicate(&mut self, start_val: i64) -> bool {
         match &self.predicate {
             Some(Predicate::GreaterThan { vals }) => {
-                let _left = vals.left.unwrap_or(start_val);
-                let _right = vals.right.unwrap_or(start_val);
-                return _left > _right;
+                let left = vals.left.unwrap_or(start_val);
+                let right = vals.right.unwrap_or(start_val);
+                self.predicate_passed = left > right;
+                return left > right;
             }
             Some(Predicate::LessThan { vals }) => {
-                let _left = vals.left.unwrap_or(start_val);
-                let _right = vals.right.unwrap_or(start_val);
-                return _left < _right;
+                let left = vals.left.unwrap_or(start_val);
+                let right = vals.right.unwrap_or(start_val);
+                self.predicate_passed = left < right;
+                return left < right;
             }
             None => true,
         }
     }
 
-    fn run(&self, start_val: i64, row_num: usize) -> Result<i64, DataError> {
+    fn run(&mut self, start_val: i64, row_num: usize) -> Result<i64, DataError> {
         if !self.passes_predicate(start_val) {
             return Ok(start_val);
         }
         match &self.operation {
             Some(Operation::Add { vals }) => {
-                let _left = vals.left.unwrap_or(start_val);
-                let _right = vals.right.unwrap_or(start_val);
-                return Ok(_left + _right);
+                return Ok(vals.left.unwrap_or(start_val) + vals.right.unwrap_or(start_val));
             }
             Some(Operation::Subtract { vals }) => {
-                let _left = vals.left.unwrap_or(start_val);
-                let _right = vals.right.unwrap_or(start_val);
-                return Ok(_left - _right);
+                return Ok(vals.left.unwrap_or(start_val) - vals.right.unwrap_or(start_val));
             }
             None => Err(DataError::CalculationError { row_num }),
         }
@@ -230,19 +231,53 @@ fn parse_calculations(calcs: &[Vec<String>]) -> Result<Vec<Calculation>, DataErr
     Ok(all_calcs)
 }
 
-fn run_calcs(start_val: i64, calcs: Vec<Calculation>) -> Result<i64, DataError> {
+fn run_calcs(start_val: i64, calcs: &mut [Calculation]) -> Result<i64, DataError> {
     let mut running_val = start_val;
-    for (i, calc) in calcs.iter().enumerate() {
+    for (i, calc) in calcs.iter_mut().enumerate() {
         running_val = calc.run(running_val, i)?;
     }
     return Ok(running_val);
 }
 
+fn run_calcs_backwards(target_val: i64, calcs: &mut [Calculation]) -> () {
+    let mut valid_ranges: Vec<Range<i64, i64>> = Vec::new();
+    ()
+}
+
+/// Hopeless. Different targets are hitting different predicates each time so you can't
+/// easily just isolate the critical ones. They're all doing something.
+fn get_relevant_predicates(target_val: i64, calcs: &mut [Calculation]) -> Result<(), DataError> {
+    let mut running_val = target_val;
+    for (i, calc) in calcs.iter_mut().enumerate() {
+        running_val = calc.run(running_val, i)?;
+    }
+    let checked_predicates: Vec<Predicate> = calcs
+        .iter()
+        .filter(|&c| c.predicate.is_some() && c.predicate_passed)
+        .map(|ca| ca.predicate.unwrap())
+        .collect();
+    dbg!(checked_predicates.len());
+    Ok(())
+}
+
 fn main() {
-    let data = load_instructions("data.txt").unwrap();
+    let data = load_instructions("test.txt").unwrap();
     // dbg!(&data);
-    let calcs = parse_calculations(&data).unwrap();
+    let mut calcs = parse_calculations(&data).unwrap();
     // dbg!(&calcs);
-    let result = run_calcs(2026, calcs);
-    dbg!(result);
+
+    // Part 1
+    dbg!(run_calcs(2026, &mut calcs));
+
+    // Part 2
+    let tests = vec![
+        412, 415, 416, 421, 422, 423, 424, 429, 430, 433, 438, 441, 442, 447, 448, 449, 450, 455,
+        456, 459, 460, 463, 464, 469, 470, 471, 472, 477, 478, 481, 486, 489, 490, 495, 496, 497,
+        498, 503, 504, 507,
+    ];
+
+    // run_calcs(2026, &mut calcs);
+    for t in tests {
+        get_relevant_predicates(t, &mut calcs);
+    }
 }
