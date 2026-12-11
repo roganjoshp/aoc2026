@@ -25,6 +25,7 @@ enum DataError {
     UnknownOperator { row_num: usize, operator: String },
 }
 
+#[derive(Debug)]
 enum Predicate {
     LessThan {
         left: Option<i64>,
@@ -104,6 +105,7 @@ impl Predicate {
     }
 }
 
+#[derive(Debug)]
 enum Operation {
     Add {
         left: Option<i64>,
@@ -155,6 +157,7 @@ impl Operation {
     }
 }
 
+#[derive(Debug)]
 struct Calculation {
     assignee: Option<i64>,
     operation: Option<Operation>,
@@ -189,7 +192,11 @@ fn load_instructions(path: &str) -> Result<Vec<Vec<String>>, DataError> {
         .collect())
 }
 
-fn parse_calculations(calcs: &[Vec<String>], initial_val: i64) -> Result<(), DataError> {
+fn parse_calculations(
+    calcs: &[Vec<String>],
+    initial_val: i64,
+) -> Result<Vec<Calculation>, DataError> {
+    let mut all_calcs: Vec<Calculation> = Vec::new();
     for (i, calc) in calcs.iter().enumerate() {
         let mut calculation = Calculation::default();
         let mut assignee_found = false;
@@ -206,19 +213,24 @@ fn parse_calculations(calcs: &[Vec<String>], initial_val: i64) -> Result<(), Dat
                         calculation.set_assignee(initial_val);
                     }
                 }
+                assignee_found = true;
             } else if assignee_found && txt != "=" && !calc_found {
-                let op = Operation::from_strings(i, &calc[j..j + 2])?;
+                let op = Operation::from_strings(i, &calc[j..j + 3])?;
                 calculation.operation = Some(op);
+                calc_found = true;
+            } else if txt == "if" {
+                let predicate = Predicate::find_predicate(i, calc).ok();
+                calculation.predicate = predicate;
             }
         }
-        if calc.contains(&"if".to_string()) {
-            let predicate = Predicate::find_predicate(i, calc).ok();
-            calculation.predicate = predicate;
-        }
+        all_calcs.push(calculation);
     }
-    Ok(())
+    Ok(all_calcs)
 }
 
 fn main() {
-    let data = load_instructions("test.txt");
+    let data = load_instructions("test.txt").unwrap();
+    dbg!(&data);
+    let calcs = parse_calculations(&data, 2026).unwrap();
+    dbg!(&calcs);
 }
