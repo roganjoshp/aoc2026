@@ -23,22 +23,8 @@ enum DataError {
     UnknownName { row_num: usize, name: String },
     #[error("Unknown operator: `{operator}`")]
     UnknownOperator { row_num: usize, operator: String },
-}
-
-#[derive(Debug)]
-enum Predicate {
-    LessThan {
-        left: Option<i64>,
-        right: Option<i64>,
-    },
-    EqualTo {
-        left: Option<i64>,
-        right: Option<i64>,
-    },
-    GreaterThan {
-        left: Option<i64>,
-        right: Option<i64>,
-    },
+    #[error("Two unknowns on row: `{row_num}`")]
+    TwoUnknowns { row_num: usize },
 }
 
 fn parse_to_int(row_num: usize, val: &str) -> Result<i64, DataError> {
@@ -49,51 +35,54 @@ fn parse_to_int(row_num: usize, val: &str) -> Result<i64, DataError> {
     })?)
 }
 
+#[derive(Debug)]
+struct LeftRight {
+    left: Option<i64>,
+    right: Option<i64>,
+}
+
+impl LeftRight {
+    fn from_vals(row_num: usize, left: &str, right: &str) -> Result<Self, DataError> {
+        let _left = match left {
+            "acc" => None,
+            _ => Some(parse_to_int(row_num, left)?),
+        };
+        let _right = match right {
+            "acc" => None,
+            _ => Some(parse_to_int(row_num, right)?),
+        };
+        if _left.is_none() && _right.is_none() {
+            return Err(DataError::TwoUnknowns { row_num });
+        }
+        Ok(LeftRight {
+            left: _left,
+            right: _right,
+        })
+    }
+}
+
+#[derive(Debug)]
+enum Predicate {
+    LessThan(LeftRight),
+    EqualTo(LeftRight),
+    GreaterThan(LeftRight),
+}
+
 impl Predicate {
     fn find_predicate(row_num: usize, calc: &[String]) -> Result<Predicate, DataError> {
         for chunk in calc.windows(3) {
             match chunk[1].as_str() {
                 "<" => {
-                    let _left = match chunk[0].as_str() {
-                        "acc" => None,
-                        _ => Some(parse_to_int(row_num, &chunk[0])?),
-                    };
-                    let _right = match chunk[2].as_str() {
-                        "acc" => None,
-                        _ => Some(parse_to_int(row_num, &chunk[2])?),
-                    };
-                    return Ok(Predicate::LessThan {
-                        left: _left,
-                        right: _right,
-                    });
+                    let leftright = LeftRight::from_vals(row_num, &chunk[0], &chunk[2])?;
+                    return Ok(Predicate::LessThan(leftright));
                 }
                 "==" => {
-                    let _left = match chunk[0].as_str() {
-                        "acc" => None,
-                        _ => Some(parse_to_int(row_num, &chunk[0])?),
-                    };
-                    let _right = match chunk[2].as_str() {
-                        "acc" => None,
-                        _ => Some(parse_to_int(row_num, &chunk[2])?),
-                    };
-                    return Ok(Predicate::EqualTo {
-                        left: _left,
-                        right: _right,
-                    });
+                    let leftright = LeftRight::from_vals(row_num, &chunk[0], &chunk[2])?;
+                    return Ok(Predicate::EqualTo(leftright));
                 }
                 ">" => {
-                    let _left = match chunk[0].as_str() {
-                        "acc" => None,
-                        _ => Some(parse_to_int(row_num, &chunk[0])?),
-                    };
-                    let _right = match chunk[2].as_str() {
-                        "acc" => None,
-                        _ => Some(parse_to_int(row_num, &chunk[2])?),
-                    };
-                    return Ok(Predicate::GreaterThan {
-                        left: _left,
-                        right: _right,
-                    });
+                    let leftright = LeftRight::from_vals(row_num, &chunk[0], &chunk[2])?;
+                    return Ok(Predicate::GreaterThan(leftright));
                 }
                 _ => (),
             }
@@ -107,14 +96,8 @@ impl Predicate {
 
 #[derive(Debug)]
 enum Operation {
-    Add {
-        left: Option<i64>,
-        right: Option<i64>,
-    },
-    Subtract {
-        left: Option<i64>,
-        right: Option<i64>,
-    },
+    Add(LeftRight),
+    Subtract(LeftRight),
 }
 
 fn parse_operand(row_num: usize, text: &str) -> Result<Option<i64>, DataError> {
@@ -136,16 +119,13 @@ impl Operation {
 
         let left = parse_operand(row_num, &strings[0])?;
         let right = parse_operand(row_num, &strings[2])?;
-
+        let leftright = LeftRight {
+            left: left,
+            right: right,
+        };
         let operation = match strings[1].as_str() {
-            "+" => Ok(Operation::Add {
-                left: left,
-                right: right,
-            }),
-            "-" => Ok(Operation::Subtract {
-                left: left,
-                right: right,
-            }),
+            "+" => Ok(Operation::Add(leftright)),
+            "-" => Ok(Operation::Subtract(leftright)),
             _ => {
                 return Err(DataError::UnknownOperator {
                     row_num: row_num,
@@ -215,12 +195,11 @@ fn parse_calculations(
                 }
                 assignee_found = true;
             } else if assignee_found && txt != "=" && !calc_found {
-                let op = Operation::from_strings(i, &calc[j..j + 3])?;
-                calculation.operation = Some(op);
+                calculation.operation = Some(Operation::from_strings(i, &calc[j..j + 3])?);
                 calc_found = true;
             } else if txt == "if" {
-                let predicate = Predicate::find_predicate(i, calc).ok();
-                calculation.predicate = predicate;
+                calculation.predicate = Some(Predicate::find_predicate(i, &calc[j + 1..])?);
+                break;
             }
         }
         all_calcs.push(calculation);
