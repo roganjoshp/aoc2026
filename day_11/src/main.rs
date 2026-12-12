@@ -197,73 +197,56 @@ impl Calculation {
 }
 
 struct CalcStage {
-    definite_targets: Vec<i64>,
-    possible_targets: Vec<ConditionalTarget>,
+    targets: Vec<i64>,
     calc: Calculation,
     valid_inputs: Vec<i64>,
-}
-
-struct ConditionalTarget {
-    val: i64,
-    check: Predicate,
-    possible: bool,
 }
 
 impl CalcStage {
     fn new(calc: &Calculation) -> Self {
         CalcStage {
-            definite_targets: Vec::new(),
-            possible_targets: Vec::new(),
+            targets: Vec::new(),
             calc: calc.clone(),
             valid_inputs: Vec::new(),
         }
     }
 
-    fn acquire_targets(&mut self, last_stage: &CalcStage) -> () {
-        self.definite_targets = last_stage.valid_inputs.clone();
+    fn acquire_targets(&mut self, next_stage: &CalcStage) -> () {
+        self.targets = next_stage.valid_inputs.clone();
     }
 
-    fn process_non_pred(&mut self, vals: &LeftRight, op: &str) -> Result<(), DataError> {
-        match op {
-            "Add" => {
-                for target in &self.definite_targets {
+    fn process_non_pred(&mut self) -> Result<(), DataError> {
+        match self.calc.operation {
+            Some(Operation::Add { vals }) => {
+                for target in &self.targets {
                     self.valid_inputs
-                        .push(target - vals.right.unwrap_or(0) - vals.left.unwrap_or(0))
+                        .push(target - vals.left.unwrap_or(0) - vals.right.unwrap_or(0));
                 }
             }
-            "Sub" => {
-                for target in &self.definite_targets {
+            Some(Operation::Subtract { vals }) => {
+                for target in &self.targets {
                     self.valid_inputs
-                        .push(target + vals.right.unwrap_or(0) + vals.left.unwrap_or(0))
+                        .push(target + vals.left.unwrap_or(0) + vals.right.unwrap_or(0));
                 }
             }
-            _ => {
+            None => {
                 return Err(DataError::UnknownOperation);
             }
         }
         Ok(())
     }
 
+    fn process_predicate(&mut self) -> Result<(), DataError> {
+        Ok(())
+    }
+
     fn process_all(&mut self) -> Result<(), DataError> {
         // First we want to understand the calculation
-        let values: LeftRight;
-        let mut op_type = "Add".to_string();
 
-        match self.calc.operation {
-            Some(Operation::Add { vals }) => {
-                values = vals;
-            }
-            Some(Operation::Subtract { vals }) => {
-                values = vals;
-                op_type = "Sub".to_string();
-            }
-            None => {
-                return Err(DataError::UnknownOperation);
-            }
-        }
         if self.calc.predicate.is_none() {
-            self.process_non_pred(&values, &op_type)?;
+            self.process_non_pred()?;
         }
+
         Ok(())
     }
 }
