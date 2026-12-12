@@ -196,6 +196,7 @@ impl Calculation {
     }
 }
 
+#[derive(Debug, Clone)]
 struct CalcStage {
     targets: Vec<i64>,
     calc: Calculation,
@@ -211,42 +212,72 @@ impl CalcStage {
         }
     }
 
+    fn set_target(&mut self, target: i64) -> () {
+        self.targets.push(target);
+        dbg!("Set target}", &self.targets);
+    }
+
     fn acquire_targets(&mut self, next_stage: &CalcStage) -> () {
         self.targets = next_stage.valid_inputs.clone();
     }
 
-    fn process_non_pred(&mut self) -> Result<(), DataError> {
+    fn get_potential_inputs(&mut self) -> Result<Vec<i64>, DataError> {
         match self.calc.operation {
             Some(Operation::Add { vals }) => {
-                for target in &self.targets {
-                    self.valid_inputs
-                        .push(target - vals.left.unwrap_or(0) - vals.right.unwrap_or(0));
-                }
+                dbg!(&self.targets);
+                return Ok(self
+                    .targets
+                    .iter()
+                    .map(|&t| t - vals.left.unwrap_or(0) - vals.right.unwrap_or(0))
+                    .collect());
             }
             Some(Operation::Subtract { vals }) => {
-                for target in &self.targets {
-                    self.valid_inputs
-                        .push(target + vals.left.unwrap_or(0) + vals.right.unwrap_or(0));
-                }
+                return Ok(self
+                    .targets
+                    .iter()
+                    .map(|&t| t + vals.left.unwrap_or(0) + vals.right.unwrap_or(0))
+                    .collect());
             }
             None => {
                 return Err(DataError::UnknownOperation);
             }
         }
-        Ok(())
-    }
-
-    fn process_predicate(&mut self) -> Result<(), DataError> {
-        Ok(())
     }
 
     fn process_all(&mut self) -> Result<(), DataError> {
-        // First we want to understand the calculation
-
-        if self.calc.predicate.is_none() {
-            self.process_non_pred()?;
+        let potential_inputs = self.get_potential_inputs()?;
+        dbg!(&potential_inputs);
+        match self.calc.predicate {
+            Some(Predicate::GreaterThan { vals }) => {
+                for input in potential_inputs {
+                    if input <= vals.right.unwrap() {
+                        self.valid_inputs.push(input);
+                    }
+                }
+                for target in &self.targets {
+                    if *target > vals.right.unwrap() {
+                        self.valid_inputs.push(*target);
+                    }
+                }
+            }
+            Some(Predicate::LessThan { vals }) => {
+                for input in potential_inputs {
+                    if input >= vals.right.unwrap() {
+                        self.valid_inputs.push(input);
+                    }
+                }
+                for target in &self.targets {
+                    if *target < vals.right.unwrap() {
+                        self.valid_inputs.push(*target);
+                    }
+                }
+            }
+            None => {
+                for target in potential_inputs {
+                    self.valid_inputs.push(target);
+                }
+            }
         }
-
         Ok(())
     }
 }
@@ -299,21 +330,28 @@ fn run_calcs(start_val: i64, calcs: &mut [Calculation]) -> Result<i64, DataError
     return Ok(running_val);
 }
 
-/// Hopeless. Different targets are hitting different predicates each time so you can't
-/// easily just isolate the critical ones. They're all doing something.
-// fn get_relevant_predicates(target_val: i64, calcs: &mut [Calculation]) -> Result<(), DataError> {
-//     let mut running_val = target_val;
-//     for (i, calc) in calcs.iter_mut().enumerate() {
-//         running_val = calc.run(running_val, i)?;
-//     }
-//     let checked_predicates: Vec<Predicate> = calcs
-//         .iter()
-//         .filter(|&c| c.predicate.is_some() && c.predicate_passed)
-//         .map(|ca| ca.predicate.unwrap())
-//         .collect();
-//     dbg!(checked_predicates.len());
-//     Ok(())
-// }
+fn backtrack_calcs(end_val: i64, calcs: &[Calculation]) -> Result<(), DataError> {
+    let mut backtracks: Vec<CalcStage> = Vec::new();
+    for (i, calc) in calcs.iter().rev().enumerate() {
+        let mut stage = CalcStage::new(calc);
+        if i == 0 {
+            stage.set_target(end_val);
+        }
+        backtracks.push(stage.clone());
+    }
+    backtracks[0].process_all()?;
+    for i in 1..backtracks.len() {
+        let prev_stage = backtracks[i - 1].clone();
+        backtracks[i].acquire_targets(&prev_stage);
+        backtracks[i].process_all()?;
+    }
+    for b in backtracks {
+        dbg!(b);
+        println!("*****");
+    }
+
+    Ok(())
+}
 
 fn main() {
     let data = load_instructions("test.txt").unwrap();
@@ -330,6 +368,8 @@ fn main() {
         456, 459, 460, 463, 464, 469, 470, 471, 472, 477, 478, 481, 486, 489, 490, 495, 496, 497,
         498, 503, 504, 507,
     ];
+
+    backtrack_calcs(2026, &calcs);
 
     // run_calcs(2026, &mut calcs);
     // for t in tests {
