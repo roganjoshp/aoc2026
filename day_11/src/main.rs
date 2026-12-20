@@ -1,4 +1,4 @@
-use std::collections::btree_map::Range;
+use std::collections::BTreeSet;
 use std::io;
 use std::num::ParseIntError;
 use thiserror::Error;
@@ -11,7 +11,7 @@ enum DataError {
         #[source]
         source: io::Error,
     },
-    #[error("line {row_num}: could not parse `{text}` as i32")]
+    #[error("line {row_num}: could not parse `{text}` as i64")]
     Parse {
         row_num: usize,
         text: String,
@@ -28,12 +28,9 @@ enum DataError {
     TwoUnknowns { row_num: usize },
     #[error("Error in calculation on row: `{row_num}`")]
     CalculationError { row_num: usize },
-    #[error("Unknown operation encountered")]
-    UnknownOperation,
+    #[error("candidate set exceeded {limit} entries at row: `{row_num}`")]
+    SetTooLarge { row_num: usize, limit: usize },
 }
-
-#[derive(Error, Debug)]
-enum CalculationError {}
 
 fn parse_to_int(row_num: usize, val: &str) -> Result<i64, DataError> {
     Ok(val.parse::<i64>().map_err(|source| DataError::Parse {
